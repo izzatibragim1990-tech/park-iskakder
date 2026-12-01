@@ -261,8 +261,8 @@ const ext = (a, b, k) => { const dx = b.x - a.x, dz = b.z - a.z; return [v2(a.x 
 const off = (a, b, d) => { const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz); const nx = -dz / L * d, nz = dx / L * d; return [v2(a.x + nx, a.z + nz), v2(b.x + nx, b.z + nz)]; };
 
 // streets
-let [s1, s2] = ext(...off(A, B, -7), 0.6); strip(s1, s2, 9, 0.04, mats.road);
-[s1, s2] = ext(...off(C, A, -9), 0.5); strip(s1, s2, 13, 0.04, mats.road);
+let [s1, s2] = ext(...off(A, B, -7), 0.6); strip(s1, s2, 9, 0.04, mats.road); const STREETS = [[s1, s2, 9]];
+[s1, s2] = ext(...off(C, A, -9), 0.5); strip(s1, s2, 13, 0.04, mats.road); STREETS.push([s1, s2, 13]);
 // river along B–C
 const bcL = Math.hypot(C.x - B.x, C.z - B.z), dB = v2((C.x - B.x) / bcL, (C.z - B.z) / bcL), nOut = v2(-dB.z, dB.x).x > 0 ? v2(-dB.z, dB.x) : v2(dB.z, -dB.x);
 const rv = (t, o) => v2(B.x + dB.x * t + nOut.x * o, B.z + dB.z * t + nOut.z * o);
@@ -366,7 +366,7 @@ const mainSegs = [main1, main2].flatMap(l => { const s = l.filter((_, i) => i % 
 // ---------- guest car park along the entrance street (as in real.html): 42 × 16 m, 22 places, 3 for disabled drivers ----------
 const LOT = (() => { const L = Math.hypot(C.x - A.x, C.z - A.z), u = v2((C.x - A.x) / L, (C.z - A.z) / L), n = v2(u.z, -u.x), O = lerp2(A, C, 0.505);
   return { u, at: (a, b) => v2(O.x + u.x * a + n.x * b, O.z + u.z * a + n.z * b), HL: 21, V0: 1, V1: 17 }; })();
-const lotLamps = [];
+const lotLamps = []; let CAR_PARTS, CAR_PAINT, CAR_WHEEL;
 { const { at, HL, V0, V1, u } = LOT, g = new THREE.Group(), O = at(0, 0); g.position.set(O.x, 0, O.z); g.rotation.y = -Math.atan2(u.z, u.x); scene.add(g);
   const G = (geo, mat, x, y, v, shadow = false) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, -v); m.castShadow = shadow; m.receiveShadow = true; g.add(m); return m; };
   const curbC = M('#a9a6a0'), paintW = new THREE.MeshBasicMaterial({ color: '#e9e9e2' }), blue = new THREE.MeshBasicMaterial({ color: '#1f5fb8' }), top = 0.12;
@@ -397,7 +397,7 @@ const lotLamps = [];
     mtxs.forEach((m, i) => { im.setMatrixAt(i, m); if (c === 'paint') im.setColorAt(i, cols[i]); }); im.castShadow = im.receiveShadow = true; g.add(im); });
   const wheels = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 12).rotateX(Math.PI / 2), M('#1a1a1a'), cars.length * 4);
   mtxs.forEach((m, i) => [[1.38, 0.8], [1.38, -0.8], [-1.38, 0.8], [-1.38, -0.8]].forEach(([wx, wz], k) => wheels.setMatrixAt(i * 4 + k, m.clone().multiply(new THREE.Matrix4().makeTranslation(wx, 0.32, wz)))));
-  g.add(wheels);
+  g.add(wheels); CAR_PARTS = parts; CAR_PAINT = paintM; CAR_WHEEL = wheels.geometry; // shared with the street traffic
   const pM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture((() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d');
     x.fillStyle = '#ffffff'; x.fillRect(0, 0, 128, 128); x.fillStyle = '#1f5fb8'; x.fillRect(6, 6, 116, 116); x.fillStyle = '#ffffff'; x.font = '800 92px system-ui, sans-serif';
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('P', 64, 70); return cv; })()) });
@@ -407,6 +407,25 @@ const lotLamps = [];
   for (let a = -HL; a <= HL; a += 4) [V0 + 4, V1 - 4].forEach(b => featAvoid.push([at(a, b), 6]));
   [-1, 1].forEach(e => featAvoid.push([at(e * (HL - 3), V0 - 1), 3.5]));
 }
+// ---------- street traffic: cars drive both ways on the two streets (right-hand traffic) ----------
+const updTraffic = (() => { const cars = [], col = new THREE.Color();
+  const cols = ['#c9cacb', '#8e9297', '#5d6268', '#3a3e44', '#1c1e21', '#0f1a33', '#3e0b10', '#7d735f', '#26331f', '#5e0a0a', '#24344a', '#d8d6d0'];
+  let s = 5; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  STREETS.forEach(([p1, p2, w]) => { const L = Math.hypot(p2.x - p1.x, p2.z - p1.z), ux = (p2.x - p1.x) / L, uz = (p2.z - p1.z) / L;
+    (w >= 12 ? [[1, 1.7], [1, 4.8], [-1, 1.7], [-1, 4.8]] : [[1, 2.2], [-1, 2.2]]).forEach(([dir, off]) => { const n = Math.round(L / 75), v = (off > 3 ? 12 : 9) + r() * 3;
+      for (let i = 0; i < n; i++) cars.push({ p1, ux, uz, L, dir, off, v, d: (i + r() * 0.6) / n * L, c: cols[Math.floor(r() * cols.length)], m: new THREE.Matrix4() }); }); });
+  const meshes = CAR_PARTS.map(([geo, c]) => { const im = new THREE.InstancedMesh(geo, c === 'paint' ? CAR_PAINT : M(c, { roughness: 0.2 }), cars.length);
+    if (c === 'paint') cars.forEach((car, i) => im.setColorAt(i, col.set(car.c))); return im; });
+  const wheels = new THREE.InstancedMesh(CAR_WHEEL, M('#1a1a1a'), cars.length * 4), wm = new THREE.Matrix4();
+  [...meshes, wheels].forEach(im => { im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(im); });
+  const q = new THREE.Quaternion(), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
+  const W4 = [[1.38, 0.8], [1.38, -0.8], [-1.38, 0.8], [-1.38, -0.8]].map(([x, z]) => new THREE.Matrix4().makeTranslation(x, 0.32, z));
+  const step = dt => { cars.forEach((c, i) => { c.d = (c.d + c.dir * c.v * dt + c.L) % c.L; const fx = c.dir * c.ux, fz = c.dir * c.uz;
+      c.m.compose(pos.set(c.p1.x + c.ux * c.d - fz * c.off, 0.05, c.p1.z + c.uz * c.d + fx * c.off), q.setFromAxisAngle(Y, Math.atan2(-fz, fx)), one);
+      meshes.forEach(im => im.setMatrixAt(i, c.m)); W4.forEach((t, k) => wheels.setMatrixAt(i * 4 + k, wm.copy(c.m).multiply(t))); });
+    [...meshes, wheels].forEach(im => im.instanceMatrix.needsUpdate = true); };
+  step(0); return dt => { if (dt) step(dt); };
+})();
 const lotWalk = (() => { const p = LOT.at(0, LOT.V1 + 0.2); let best = loops[1].l[0]; loops[1].l.forEach(q => { if (Math.hypot(q.x - p.x, q.z - p.z) < Math.hypot(best.x - p.x, best.z - p.z)) best = q; }); return [p, v2(best.x, best.z), 2.5]; })();
 const paths = [...mainSegs, ...loopSegs, [N, S, 4], [S, AM, 3.5], [v2(-112, -27), v2(-116, -20), 3], lotWalk];
 const pathMat = (w) => w >= 6 ? mats.stone : mats.path;
@@ -1023,7 +1042,7 @@ function frame() {
   if (def) $('dBar').style.width = Math.min(100, defTimer / DEF_T * 100) + '%';
   people.forEach(p => { placePerson(p, reduce ? 0 : dt); p.h.vis = camera.position.distanceTo(p.h.g.position) < 260; });
   still.forEach(p => { if (!reduce) idle(p, t); p.h.vis = camera.position.distanceTo(p.h.g.position) < 260; });
-  syncPeople();
+  syncPeople(); updTraffic(reduce ? 0 : dt);
   if (fly) { fly.t += dt; const u = Math.min(1, fly.t / fly.dur), e = u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2;
     camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e); if (u >= 1) fly = null; }
   if (touring && !fly) { tourTimer += dt; if (tourTimer > 4.5) { tourTimer = 0; tourIdx = tourIdx % (views.length - 1) + 1; flyTo(views[tourIdx]); } }

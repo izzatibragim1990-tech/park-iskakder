@@ -358,13 +358,14 @@ const bcL = Math.hypot(C.x - B.x, C.z - B.z), dB = v2((C.x - B.x) / bcL, (C.z - 
 const rv = (t, o) => v2(B.x + dB.x * t + nOut.x * o, B.z + dB.z * t + nOut.z * o);
 const water = flat([rv(-160, 6), rv(bcL + 40, 6), rv(bcL + 40, 34), rv(-160, 34)], 0.02, mats.water);
 flat([rv(-160, 34), rv(bcL + 40, 34), rv(bcL + 40, 46), rv(-160, 46)], 0.06, mats.grass2);
+const BRIDGE = []; // per street: the bridge span along it (d0, d1), ramp length and deck height
 // ---------- streets: lane markings, granite curbs, a zebra at the main entrance; road bridges where they cross the river ----------
 { const plain = (b, a) => canvasTex(256, (x, s) => noiseFill(x, s, b, a, 8000, 1.3)), E = lerp2(A, C, 0.93);
   const white = new THREE.MeshBasicMaterial({ color: '#e9e9e2' }), yellowish = new THREE.MeshBasicMaterial({ color: '#e8e4d4' });
   const curbM = M('#ffffff', { map: plain('#a9a6a0', 0.25), roughness: 0.8 });
   const rOff = p => (p.x - B.x) * nOut.x + (p.z - B.z) * nOut.z, rAlong = p => (p.x - B.x) * dB.x + (p.z - B.z) * dB.z;
   const onRiver = p => { const o = rOff(p), t = rAlong(p); return o > -3 && o < 50 && t > -165 && t < bcL + 45; };
-  STREETS.forEach(([p1, p2, w]) => {
+  STREETS.forEach(([p1, p2, w], si) => {
     const L = Math.hypot(p2.x - p1.x, p2.z - p1.z), ux = (p2.x - p1.x) / L, uz = (p2.z - p1.z) / L, nx = -uz, nz = ux;
     const P = (d, o) => v2(p1.x + ux * d + nx * o, p1.z + uz * d + nz * o);
     // land intervals (outside the river crossing), 2 m steps
@@ -380,7 +381,7 @@ flat([rv(-160, 34), rv(bcL + 40, 34), rv(bcL + 40, 46), rv(-160, 46)], 0.06, mat
       const g = new THREE.Group(); g.position.set(c.x, 0, c.z); g.rotation.y = ry; scene.add(g);
       const G = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
       const conc = M('#ffffff', { map: plain('#b8b4ac', 0.18), roughness: 0.85 });
-      const deckH = 1.7, ramp = 14;
+      const deckH = 1.7, ramp = 14; BRIDGE[si] = { d0, d1, ramp, deckH }; // for the traffic
       G(new THREE.BoxGeometry(span - 2 * ramp, 0.9, W), conc, 0, deckH - 0.45, 0);                                               // deck slab
       G(new THREE.BoxGeometry(span - 2 * ramp, 0.06, w), mats.road, 0, deckH + 0.03, 0);                                          // asphalt
       [-1, 1].forEach(e => { const r = G(new THREE.BoxGeometry(ramp, 0.5, W), conc, e * (span / 2 - ramp / 2), deckH / 2 - 0.2, 0); r.rotation.z = -e * Math.atan2(deckH, ramp); r.scale.y = 1;
@@ -522,7 +523,7 @@ const mainSegs = [main1, main2].flatMap(l => { const s = l.filter((_, i) => i % 
 // local frame: u along the street A→C, v into the park (v = 0 — the site boundary, the street kerb is at v ≈ −2.4)
 const LOT = (() => { const L = Math.hypot(C.x - A.x, C.z - A.z), u = v2((C.x - A.x) / L, (C.z - A.z) / L), n = v2(u.z, -u.x), O = lerp2(A, C, 0.505);
   return { u, n, O, at: (a, b) => v2(O.x + u.x * a + n.x * b, O.z + u.z * a + n.z * b), HL: 21, V0: 1, V1: 17, avoid: [] }; })();
-const lotLamps = [];
+const lotLamps = []; let CAR_KIT, CAR_T_ALL, CAR_MATS;
 { const { at, HL, V0, V1, u } = LOT, g = new THREE.Group(), O = at(0, 0); g.position.set(O.x, 0, O.z); g.rotation.y = -Math.atan2(u.z, u.x); scene.add(g);
   // in the group: x = u, z = −v
   const G = (geo, mat, x, y, v, shadow = false) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, -v); m.castShadow = shadow; m.receiveShadow = true; g.add(m); return m; };
@@ -585,6 +586,7 @@ const lotLamps = [];
     tyre: M('#161616', { roughness: 0.92 }), rim: M('#c9ccd0', { metalness: 0.9, roughness: 0.28 }), trim: M('#1e2124', { roughness: 0.6, metalness: 0.2 }),
     head: M('#e8eef2', { metalness: 0.6, roughness: 0.1, emissive: '#fff6e0', emissiveIntensity: 0.15 }), tail: M('#9a0f14', { roughness: 0.25, emissive: '#5a0000', emissiveIntensity: 0.4 }),
     plate: M('#f1f1ec', { roughness: 0.5 }) };
+  CAR_KIT = carKit; CAR_T_ALL = CAR_T; CAR_MATS = carM; // shared with the street traffic
   let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const carCols = ['#c9cacb', '#8e9297', '#5d6268', '#3a3e44', '#1c1e21', '#0c0d0f', '#0f1a33', '#3e0b10', '#7d735f', '#26331f', '#5e0a0a', '#0b1426', '#4b5056', '#24344a', '#47160d', '#a9abad'];
   const types = Object.keys(CAR_T), byType = Object.fromEntries(types.map(t => [t, []])), col = new THREE.Color(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
@@ -609,6 +611,31 @@ const lotLamps = [];
   featAvoid.push(...LOT.avoid);
 }
 // a gravel walk from the car park into the park (to the west walk)
+// ---------- street traffic: cars drive both ways on the two streets (right-hand traffic) and climb over the river bridges ----------
+const updTraffic = (() => { const types = Object.keys(CAR_T_ALL), cars = [], col = new THREE.Color();
+  const cols = ['#c9cacb', '#8e9297', '#5d6268', '#3a3e44', '#1c1e21', '#0c0d0f', '#0f1a33', '#3e0b10', '#7d735f', '#26331f', '#5e0a0a', '#0b1426', '#4b5056', '#24344a', '#a9abad', '#d8d6d0'];
+  let s = 5; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  STREETS.forEach(([p1, p2, w], si) => { const L = Math.hypot(p2.x - p1.x, p2.z - p1.z), ux = (p2.x - p1.x) / L, uz = (p2.z - p1.z) / L;
+    (w >= 12 ? [[1, 1.7], [1, 4.8], [-1, 1.7], [-1, 4.8]] : [[1, 2.2], [-1, 2.2]]).forEach(([dir, off]) => {
+      const n = Math.round(L / 75), v = (off > 3 ? 12 : 9) + r() * 3;               // the outer lane is the faster one
+      for (let i = 0; i < n; i++) cars.push({ si, p1, ux, uz, L, dir, off, v, d: (i + r() * 0.6) / n * L, t: types[Math.floor(r() * types.length)], c: cols[Math.floor(r() * cols.length)], m: new THREE.Matrix4() }); }); });
+  const byT = {}; cars.forEach(c => (byT[c.t] = byT[c.t] || []).push(c));
+  const meshes = [];
+  Object.entries(byT).forEach(([t, list]) => Object.entries(CAR_KIT(CAR_T_ALL[t])).forEach(([mk, geo]) => {
+    const im = new THREE.InstancedMesh(geo, CAR_MATS[mk], list.length); im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (mk === 'paint') list.forEach((c, i) => im.setColorAt(i, col.set(c.c)));
+    im.castShadow = mk === 'paint' || mk === 'glass' || mk === 'tyre'; im.receiveShadow = true; scene.add(im); meshes.push([im, list]); }));
+  const e = new THREE.Euler(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+  const lift = (si, d) => { const b = BRIDGE[si]; if (!b || d < b.d0 || d > b.d1) return [0, 0];
+    if (d < b.d0 + b.ramp) return [b.deckH * (d - b.d0) / b.ramp, Math.atan2(b.deckH, b.ramp)];
+    if (d > b.d1 - b.ramp) return [b.deckH * (b.d1 - d) / b.ramp, -Math.atan2(b.deckH, b.ramp)]; return [b.deckH, 0]; };
+  const place = c => { const fx = c.dir * c.ux, fz = c.dir * c.uz, [h, sl] = lift(c.si, c.d);
+    pos.set(c.p1.x + c.ux * c.d - fz * c.off, 0.05 + h * (1 + 0.06 / 1.7), c.p1.z + c.uz * c.d + fx * c.off);
+    c.m.compose(pos, q.setFromEuler(e.set(0, Math.atan2(-fz, fx), c.dir * sl, 'YZX')), one); };
+  const upload = () => meshes.forEach(([im, list]) => { list.forEach((c, i) => im.setMatrixAt(i, c.m)); im.instanceMatrix.needsUpdate = true; });
+  cars.forEach(place); upload();
+  return dt => { if (!dt) return; cars.forEach(c => { c.d = (c.d + c.dir * c.v * dt + c.L) % c.L; place(c); }); upload(); };
+})();
 const lotWalk = (() => { const p = LOT.at(0, LOT.V1 + 0.2); let best = loops[1].l[0]; loops[1].l.forEach(q => { if (Math.hypot(q.x - p.x, q.z - p.z) < Math.hypot(best.x - p.x, best.z - p.z)) best = q; }); return [p, v2(best.x, best.z), 2.5]; })();
 const paths = [...mainSegs, ...loopSegs, [N, S, 4], [S, AM, 3.5], [v2(-112, -27), v2(-116, -20), 3], lotWalk];
 const pathMat = (w) => w >= 6 ? mats.stone : mats.path;
@@ -2079,7 +2106,7 @@ function frame() {
   if (def) $('dBar').style.width = Math.min(100, defTimer / DEF_T * 100) + '%';
   people.forEach(p => { placePerson(p, reduce ? 0 : dt); p.h.vis = camera.position.distanceTo(p.h.g.position) < 260; });
   still.forEach(p => { if (!reduce) idle(p, t); p.h.vis = camera.position.distanceTo(p.h.g.position) < 260; });
-  updateAvatars(reduce ? 0 : dt); syncPeople();
+  updateAvatars(reduce ? 0 : dt); syncPeople(); updTraffic(reduce ? 0 : dt);
   if (fly) { fly.t += dt; const u = Math.min(1, fly.t / fly.dur), e = u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2;
     camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e); if (u >= 1) fly = null; }
   if (touring && !fly) { tourTimer += dt; if (tourTimer > 7) { tourTimer = 0; tourIdx = tourIdx % (views.length - 1) + 1; flyTo(views[tourIdx]); } }
