@@ -523,7 +523,7 @@ const mainSegs = [main1, main2].flatMap(l => { const s = l.filter((_, i) => i % 
 // local frame: u along the street A→C, v into the park (v = 0 — the site boundary, the street kerb is at v ≈ −2.4)
 const LOT = (() => { const L = Math.hypot(C.x - A.x, C.z - A.z), u = v2((C.x - A.x) / L, (C.z - A.z) / L), n = v2(u.z, -u.x), O = lerp2(A, C, 0.505);
   return { u, n, O, at: (a, b) => v2(O.x + u.x * a + n.x * b, O.z + u.z * a + n.z * b), HL: 21, V0: 1, V1: 17, avoid: [] }; })();
-const lotLamps = []; let CAR_KIT, CAR_T_ALL, CAR_MATS;
+const lotLamps = []; let CAR_KIT, CAR_T_ALL, CAR_MATS, CAR_NIGHT = () => {};
 { const { at, HL, V0, V1, u } = LOT, g = new THREE.Group(), O = at(0, 0); g.position.set(O.x, 0, O.z); g.rotation.y = -Math.atan2(u.z, u.x); scene.add(g);
   // in the group: x = u, z = −v
   const G = (geo, mat, x, y, v, shadow = false) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, -v); m.castShadow = shadow; m.receiveShadow = true; g.add(m); return m; };
@@ -625,16 +625,32 @@ const lotLamps = []; let CAR_KIT, CAR_T_ALL, CAR_MATS;
       [-1, 1].forEach(s => { k.head.push(box(0.04, 0.09, 0.32, L + 0.06, 0.6, s * 0.62)); k.tail.push(box(0.04, 0.1, 0.36, -L - 0.07, 0.74, s * 0.58));
         k.amber.push(box(0.03, 0.04, 0.1, L + 0.08, 0.45, s * 0.7)); });
       k.plate.push(box(0.02, 0.11, 0.5, L + 0.08, 0.42, 0), box(0.02, 0.11, 0.5, -L - 0.07, 0.55, 0)); mirror(0.82, 0.88); }
-    return Object.fromEntries(Object.entries(k).filter(([, a]) => a.length).map(([m, a]) => [m, mergeGeometries(a)])); };
+    // door shut lines, twin exhausts and per-type extras
+    const seam = { pickup: [0.78, 0.5, [0.62, -0.78]], muscle: [0.58, 0.46, [0.62, -0.62]], wedge: [0.5, 0.46, [0.55, -0.45]], sedan: [0.6, 0.48, [0.92, -0.18, -0.9]] }[type];
+    [-1, 1].forEach(s => { seam[2].forEach(x => k.trim.push(box(0.014, seam[1], 0.006, x, seam[0], s * (W / 2 + 0.004))));
+      k.chrome.push(cylX(0.035, 0.2, -L - 0.03, clr + 0.07, s * 0.42, 8)); });
+    if (type === 'muscle') k.trim.push(box(0.55, 0.07, 0.12, 1.3, 0.86 + B, 0));                                                  // hood scoop
+    if (type === 'pickup') [-1, 1].forEach(s => k.chrome.push(box(1.82, 0.025, 0.11, -1.69, 1.14, s * (W / 2 - 0.04))));       // bed rails
+    if (type === 'wedge') { k.trim.push(box(2 * (wb - R) - 0.1, 0.07, W + 0.014, 0, clr + 0.1, 0));                               // side skirts
+      [-1, 1].forEach(s => k.trim.push(slab([1.45, 0.586], [1.1, 0.669], 0.26, s * 0.38, 0.012))); }                             // bonnet vents
+    if (type === 'sedan') [-1, 1].forEach(s => k.chrome.push(box(1.9, 0.02, 0.01, -0.3, 0.72, s * (W / 2 + 0.005))));            // side moulding
+    const out = Object.fromEntries(Object.entries(k).filter(([, a]) => a.length).map(([m, a]) => [m, mergeGeometries(a)]));
+    out.shadow = new THREE.PlaneGeometry(2 * L + 0.7, W + 0.6).rotateX(-Math.PI / 2).translate(0, 0.012, 0).toNonIndexed();          // soft contact shadow (keeps its uv)
+    return out; };
   const flatS = o => Object.assign({ flatShading: true }, o);
   const carM = { paint: new THREE.MeshPhysicalMaterial(flatS({ color: '#ffffff', metalness: 0.1, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.15, envMapIntensity: 0.55 })),
     glass: M('#1d242b', flatS({ roughness: 0.15, metalness: 0.3 })), tyre: M('#1c1c1e', flatS({ roughness: 0.9 })), rim: M('#ff7a1a', flatS({ roughness: 0.35, metalness: 0.3 })),
     chrome: M('#dfe2e5', flatS({ metalness: 0.9, roughness: 0.22 })), white: M('#f3f3ef', flatS({ roughness: 0.5 })), trim: M('#232528', flatS({ roughness: 0.6 })),
     head: M('#f4f1e6', flatS({ roughness: 0.2, emissive: '#fff4d8', emissiveIntensity: 0.2 })), tail: M('#c0141c', flatS({ roughness: 0.3, emissive: '#5a0000', emissiveIntensity: 0.4 })),
-    amber: M('#ff8c1a', flatS({ roughness: 0.3, emissive: '#7a3a00', emissiveIntensity: 0.3 })), plate: M('#f1f1ec', flatS({ roughness: 0.5 })) };
+    amber: M('#ff8c1a', flatS({ roughness: 0.3, emissive: '#7a3a00', emissiveIntensity: 0.3 })), plate: M('#f1f1ec', flatS({ roughness: 0.5 })),
+    shadow: new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+      map: CT((() => { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const x = cv.getContext('2d'); x.filter = 'blur(7px)';
+        x.fillStyle = '#fff'; x.beginPath(); x.roundRect ? x.roundRect(16, 12, 96, 40, 14) : x.rect(16, 12, 96, 40); x.fill(); return cv; })()) }) };
+  carM.shadow.alphaMap = carM.shadow.map; carM.shadow.map = null;
+  CAR_NIGHT = on => { carM.head.emissiveIntensity = on ? 2.2 : 0.2; carM.tail.emissiveIntensity = on ? 1.6 : 0.4; carM.amber.emissiveIntensity = on ? 0.8 : 0.3; };
   CAR_KIT = carKit; CAR_T_ALL = CAR_T; CAR_MATS = carM; // shared with the street traffic
   let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const carCols = ['#f07a2a', '#8fd12f', '#2a63d8', '#f2f2f2', '#d6303b', '#f2c230', '#2aa7a0', '#1d1f22', '#b9bec4', '#1f3b73', '#7a1f2b', '#c9cacb', '#8e9297', '#5d6268', '#3a3e44', '#1c1e21', '#0c0d0f', '#0f1a33', '#3e0b10', '#7d735f', '#26331f', '#5e0a0a', '#0b1426', '#4b5056', '#24344a', '#47160d', '#a9abad'];
+  const carCols = ['#f07a2a', '#8fd12f', '#2a63d8', '#f4f4f2', '#d6303b', '#f2c230', '#2aa7a0', '#e04f8a', '#1d1f22', '#3b4cc0', '#ff5a36', '#4cc3e8', '#7a1f2b', '#b9bec4', '#2f8f4e', '#9b59d0'];
   const types = Object.keys(CAR_T), byType = Object.fromEntries(types.map(t => [t, []])), col = new THREE.Color(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
   stalls.filter(st => r() < (st.mgn ? 0.4 : 0.72)).forEach(st => { const t = types[Math.floor(r() * types.length)], face = r() < 0.5 ? 1 : -1, v = (st.r[0] + st.r[1]) / 2 + (r() - 0.5) * 0.3;
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), face * Math.PI / 2 + (r() - 0.5) * 0.05);
@@ -642,7 +658,7 @@ const lotLamps = []; let CAR_KIT, CAR_T_ALL, CAR_MATS;
   types.forEach(t => { const list = byType[t]; if (!list.length) return; const kit = carKit(CAR_T[t], t);
     Object.entries(kit).forEach(([mk, geo]) => { const im = new THREE.InstancedMesh(geo, carM[mk], list.length);
       list.forEach((c, i) => { im.setMatrixAt(i, c.m); if (mk === 'paint') im.setColorAt(i, col.set(c.c)); });
-      im.castShadow = mk !== 'plate' && mk !== 'head' && mk !== 'tail'; im.receiveShadow = true; g.add(im); }); });
+      im.castShadow = !['plate', 'head', 'tail', 'amber', 'shadow'].includes(mk); im.receiveShadow = true; g.add(im); }); });
   // «P» sign at each driveway and 3 × GALAD Шарм LED-100 on 6 m poles along the park side (VKR: guest car park П4, step 32 m)
   const pM = new THREE.MeshBasicMaterial({ map: CT((() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d');
     x.fillStyle = '#ffffff'; x.fillRect(0, 0, 128, 128); x.fillStyle = '#1f5fb8'; x.fillRect(6, 6, 116, 116); x.fillStyle = '#ffffff'; x.font = '800 92px Onest, system-ui, sans-serif';
@@ -659,7 +675,7 @@ const lotLamps = []; let CAR_KIT, CAR_T_ALL, CAR_MATS;
 // a gravel walk from the car park into the park (to the west walk)
 // ---------- street traffic: cars drive both ways on the two streets (right-hand traffic) and climb over the river bridges ----------
 const updTraffic = (() => { const types = Object.keys(CAR_T_ALL), cars = [], col = new THREE.Color();
-  const cols = ['#f07a2a', '#8fd12f', '#2a63d8', '#f2f2f2', '#d6303b', '#f2c230', '#2aa7a0', '#c9cacb', '#8e9297', '#5d6268', '#3a3e44', '#1c1e21', '#0c0d0f', '#0f1a33', '#3e0b10', '#7d735f', '#26331f', '#5e0a0a', '#0b1426', '#4b5056', '#24344a', '#a9abad', '#d8d6d0'];
+  const cols = ['#f07a2a', '#8fd12f', '#2a63d8', '#f4f4f2', '#d6303b', '#f2c230', '#2aa7a0', '#e04f8a', '#1d1f22', '#3b4cc0', '#ff5a36', '#4cc3e8', '#7a1f2b', '#b9bec4', '#2f8f4e', '#9b59d0'];
   let s = 5; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   STREETS.forEach(([p1, p2, w], si) => { const L = Math.hypot(p2.x - p1.x, p2.z - p1.z), ux = (p2.x - p1.x) / L, uz = (p2.z - p1.z) / L;
     (w >= 12 ? [[1, 1.7], [1, 4.8], [-1, 1.7], [-1, 4.8]] : [[1, 2.2], [-1, 2.2]]).forEach(([dir, off]) => {
@@ -1844,7 +1860,7 @@ function toggleWalk(on) {
 }
 $('bWalk').onclick = () => { stopTour(); toggleWalk(!walk); };
 function setNight(on) {
-  night = on; $('bNight').classList.toggle('on', on); $('bNight').textContent = on ? 'День' : 'Ночь';
+  night = on; CAR_NIGHT(on); $('bNight').classList.toggle('on', on); $('bNight').textContent = on ? 'День' : 'Ночь';
   scene.fog.color.copy(on ? NIGHT_SKY : DAY_HAZE); stars.visible = on;
   skyU.sunPosition.value.copy(on ? new THREE.Vector3(SUN_DIR.x, -0.08, SUN_DIR.z) : SUN_DIR); skyU.rayleigh.value = on ? 0.3 : SKY_RAYLEIGH;
   bakeEnvironment(); scene.environmentIntensity = on ? 0.05 : ENV_DAY;
