@@ -555,32 +555,55 @@ const lotLamps = []; let CAR_KIT, CAR_T_ALL, CAR_MATS;
     sedan: { L: 2.35, W: 1.8, wr: 0.32, wb: 1.38, clr: 0.24, belt: 0.86, wx: 0.95, rfx: 0.18, rrx: -0.95, rgx: -1.58, roof: 1.42, deck: 1 },
     hatch: { L: 2.05, W: 1.76, wr: 0.31, wb: 1.27, clr: 0.22, belt: 0.84, wx: 0.72, rfx: -0.02, rrx: -1.62, rgx: -1.92, roof: 1.46 },
     suv:   { L: 2.3, W: 1.86, wr: 0.37, wb: 1.38, clr: 0.32, belt: 1.02, wx: 0.88, rfx: 0.22, rrx: -1.9, rgx: -2.14, roof: 1.7 } };
-  const carKit = t => { const { L, W, wr, wb, clr, belt, wx, rfx, rrx, rgx, roof, deck } = t, B = 0.07, R = wr + 0.12, P = [];
-    const arch = cx => { const a0 = Math.asin(Math.max(-1, (clr - wr) / R)); for (let k = 0; k <= 12; k++) { const a = a0 + (Math.PI - 2 * a0) * k / 12; P.push([cx + R * Math.cos(a), wr + R * Math.sin(a)]); } };
-    P.push([L - 0.08, clr + 0.02]); arch(wb); arch(-wb); P.push([-L + 0.08, clr + 0.04], [-L - 0.02, clr + 0.3], [-L, belt - 0.08]);
-    if (deck) P.push([-L + 0.18, belt + 0.03], [rgx, belt + 0.05]); else P.push([-L + 0.04, belt + 0.02]);
-    P.push([wx, belt], [L - 0.4, belt - 0.07], [L - 0.06, belt - 0.2], [L + 0.02, clr + 0.32]);
-    const shape = pts => new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
-    const xt = (sh, w, b) => NI(new THREE.ExtrudeGeometry(sh, { depth: w - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 3, curveSegments: 6 }).translate(0, 0, -(w - 2 * b) / 2));
-    const box = (sx, sy, sz, x, y, z) => NI(new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z));
-    const cyl = (r, h, x, y, z, n = 20) => NI(new THREE.CylinderGeometry(r, r, h, n).rotateX(Math.PI / 2).translate(x, y, z));
-    // plan-view rounding of the nose and tail, tumblehome of the glasshouse (narrower towards the roof)
-    const shapeZ = (geo, f) => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) * f(p.getX(i), p.getY(i))); return geo; };
+  const carKit = t => { const { L, W, wr, wb, clr, belt, wx, rfx, rrx, rgx, roof, deck } = t, R = wr + 0.1, gB = deck ? belt + 0.03 : belt - 0.02;
+    const NIg = g => { g.computeVertexNormals(); const n = g.index ? g.toNonIndexed() : g; if (n.attributes.uv) n.deleteAttribute('uv'); return n; };
     const ss = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
-    const bodyG = shapeZ(xt(shape(P), W, 0.1), (x, y) => (1 - 0.07 * ss(L - 0.6, L + 0.1, x) - 0.06 * ss(-L + 0.6, -L - 0.1, x)) * (1 - 0.05 * ss(belt - 0.25, belt + 0.05, y)));
-    const k = { paint: [bodyG], glass: [], tyre: [], rim: [], trim: [], head: [], tail: [], plate: [] };
-    const gB = deck ? belt + 0.03 : belt - 0.02;
-    k.glass.push(shapeZ(xt(shape([[wx + 0.02, belt - 0.02], [rfx, roof], [rrx, roof + 0.01], [rgx, gB], [rgx, belt - 0.02]]), W - 0.2, 0.08), (x, y) => 1 - 0.2 * ss(belt, roof, y)));
-    k.paint.push(box(rfx - rrx - 0.16, 0.05, (W - 0.2) * 0.78, (rfx + rrx) / 2 - 0.02, roof + 0.05, 0));                                   // roof panel
-    [-1, 1].forEach(s => { k.paint.push(box(0.2, 0.11, 0.14, wx - 0.12, belt + 0.08, s * (W / 2 - 0.02)));                    // mirrors
-      k.head.push(box(0.08, 0.09, 0.36, L - 0.02, belt - 0.22, s * (W / 2 - 0.3)));                                            // headlights
-      k.tail.push(box(0.08, 0.1, 0.38, -L - 0.03, belt - 0.14, s * (W / 2 - 0.24)));                                            // tail lights
-      [wb, -wb].forEach(x => { k.tyre.push(cyl(wr, 0.24, x, wr, s * (W / 2 - 0.14), 24)); k.rim.push(cyl(wr * 0.64, 0.03, x, wr, s * (W / 2 - 0.01)));
-        k.trim.push(cyl(wr * 0.2, 0.04, x, wr, s * (W / 2 + 0.01), 10));
-        for (let j = 0; j < 5; j++) { const a = j / 5 * Math.PI * 2; k.trim.push(NI(new THREE.BoxGeometry(0.035, wr * 0.5, 0.02).translate(0, wr * 0.32, 0).rotateZ(a).translate(x, wr, s * (W / 2 + 0.006)))); } }); });
-    k.trim.push(box(0.05, 0.16, W * 0.42, L + 0.02, clr + 0.4, 0), box(0.05, 0.06, W * 0.9, L + 0.03, clr + 0.12, 0), box(0.05, 0.06, W * 0.9, -L - 0.04, clr + 0.14, 0));
-    k.plate.push(box(0.03, 0.11, 0.52, L + 0.05, clr + 0.24, 0), box(0.03, 0.11, 0.52, -L - 0.05, clr + 0.36, 0));
-    return Object.fromEntries(Object.entries(k).filter(([, a]) => a.length).map(([m, a]) => [m, mergeGeometries(a.map(g => { g.deleteAttribute('uv'); return g; }))])); };
+    const tab = (T, x) => { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x <= T[i][0]) return T[i - 1][1] + (T[i][1] - T[i - 1][1]) * ss(T[i - 1][0], T[i][0], x); return T[T.length - 1][1]; };
+    // loft of super-elliptic cross-sections along x: sec(x) → [half width, bottom, top]; flat caps at both ends
+    const loft = (x0, x1, nx, sec, p = 5, n = 28, taper = null) => { const pos = [], idx = [];
+      for (let i = 0; i <= nx; i++) { const x = x0 + (x1 - x0) * (0.5 - 0.5 * Math.cos(Math.PI * i / nx)), [hw, b, tp] = sec(x);
+        for (let j = 0; j < n; j++) { const a = j / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), y = (b + tp) / 2 + (tp - b) / 2 * Math.sign(s) * Math.abs(s) ** (2 / p);
+          pos.push(x, y, hw * Math.sign(c) * Math.abs(c) ** (2 / p) * (taper ? taper(y) : 1)); } }
+      for (let i = 0; i < nx; i++) for (let j = 0; j < n; j++) { const a = i * n + j, b = i * n + (j + 1) % n; idx.push(a, a + n, b, b, a + n, b + n); }
+      const mk = (P, I) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return NIg(g); };
+      const caps = [0, nx].map(i => { const o = i * n * 3, P = [pos[o], 0, 0], I = []; for (let j = 0; j < n; j++) { P[1] += pos[o + j * 3 + 1] / n; P.push(pos[o + j * 3], pos[o + j * 3 + 1], pos[o + j * 3 + 2]); }
+        for (let j = 0; j < n; j++) { const a = 1 + j, b = 1 + (j + 1) % n; if (i) I.push(0, b, a); else I.push(0, a, b); } return mk(P, I); });
+      return [mk(pos, idx), ...caps]; };
+    const box = (sx, sy, sz, x, y, z) => NIg(new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z));
+    const ell = (sx, sy, sz, x, y, z) => NIg(new THREE.SphereGeometry(1, 16, 10).scale(sx, sy, sz).translate(x, y, z));
+    const bar = (a, b, sx, sz) => { const d = new THREE.Vector3().subVectors(b, a), g = new THREE.BoxGeometry(sx, d.length(), sz);
+      g.applyMatrix4(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, 1, 1))); return NIg(g); };
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    // body: flat fascias with rounded plan-view corners, hood and boot lines, wheel arches cut into the sills
+    const hwB = x => { const u = Math.max(0, (Math.abs(x) - (L - 0.42)) / 0.42); return W / 2 * (0.74 + 0.26 * Math.sqrt(Math.max(0, 1 - u * u))); };
+    const topB = x => tab(deck ? [[-L, clr + 0.55], [-L + 0.28, belt + 0.02], [rgx, belt + 0.04], [wx, belt], [L - 0.55, belt - 0.06], [L - 0.12, belt - 0.2], [L, clr + 0.45]]
+                               : [[-L, belt - 0.1], [-L + 0.14, belt], [wx, belt], [L - 0.55, belt - 0.06], [L - 0.12, belt - 0.2], [L, clr + 0.45]], x);
+    const botB = x => { let y = clr + 0.06 * ss(L - 0.5, L, Math.abs(x)); [wb, -wb].forEach(xw => { const d = Math.abs(x - xw); if (d < R) y = Math.max(y, wr + Math.sqrt(R * R - d * d) * 0.95); }); return Math.min(y, topB(x) - 0.07); };
+    const k = { paint: [], glass: [], tyre: [], rim: [], trim: [], head: [], tail: [], plate: [] };
+    k.paint.push(...loft(-L, L, 90, x => [hwB(x), botB(x), topB(x)], 5, 32, y => 1 - 0.05 * ss(belt - 0.3, belt, y)));
+    // glasshouse (curved windscreen and rear window, tumblehome) with a painted roof and pillars
+    const gw = W / 2 - 0.07, tum = y => 1 - 0.22 * ss(belt, roof, y), roofT = x => tab([[rgx, gB + 0.01], [rrx, roof], [rfx, roof], [wx + 0.03, belt + 0.01]], x);
+    k.glass.push(...loft(rgx, wx + 0.03, 40, x => [gw, belt - 0.05, roofT(x)], 3.2, 28, tum));
+    k.paint.push(...loft(rrx - 0.03, rfx + 0.05, 24, x => [gw * 0.8, roofT(x) - 0.07, roofT(x) + 0.022], 4, 24));
+    const xb = rfx - (rfx - rrx) * 0.45, zb = gw + 0.006, zt = gw * 0.78 + 0.006;
+    [-1, 1].forEach(s => { k.paint.push(bar(V(wx, belt, s * zb), V(rfx, roof, s * zt), 0.07, 0.04), bar(V(xb, belt, s * zb), V(xb, roof, s * zt), 0.09, 0.04),
+        bar(V(rgx + (deck ? 0.14 : 0.06), gB, s * zb), V(rrx, roof, s * zt), deck ? 0.16 : 0.1, 0.04));
+      k.paint.push(ell(0.1, 0.06, 0.1, wx - 0.12, belt + 0.07, s * (W / 2 + 0.03)));                                           // mirrors
+      k.trim.push(box(wx - rgx, 0.025, 0.012, (wx + rgx) / 2, belt - 0.04, s * (gw + 0.01)));                                   // window seal
+      [wx - 0.55, xb - 0.4].forEach(x => k.trim.push(box(0.13, 0.025, 0.02, x, belt - 0.1, s * (hwB(x) * 0.97 + 0.004))));      // door handles
+      k.head.push(ell(0.06, 0.06, 0.21, L - 0.01, clr + 0.37, s * (W / 2 * 0.74 - 0.24)));                                      // headlights
+      k.tail.push(ell(0.05, 0.06, 0.25, -L + 0.01, deck ? clr + 0.45 : belt - 0.25, s * (W / 2 * 0.74 - 0.2)));                 // tail lights
+      // wheels: rounded tyre, dark dish, alloy lip, five spokes, hub; a dark wheel well behind
+      [wb, -wb].forEach(x => { const zo = s * (W / 2 - 0.12);
+        k.tyre.push(NIg(new THREE.LatheGeometry([[0.66, -0.105], [0.9, -0.115], [0.99, -0.09], [1, 0], [0.99, 0.09], [0.9, 0.115], [0.66, 0.105]].map(([r, h]) => new THREE.Vector2(r * wr, h)), 28)
+          .rotateX(Math.PI / 2).translate(x, wr, zo)));
+        k.trim.push(NIg(new THREE.CylinderGeometry(wr * 0.67, wr * 0.67, 0.02, 24).rotateX(Math.PI / 2).translate(x, wr, zo + s * 0.07)));
+        k.rim.push(NIg(new THREE.TorusGeometry(wr * 0.63, 0.018, 6, 28).translate(x, wr, zo + s * 0.1)), NIg(new THREE.CylinderGeometry(wr * 0.14, wr * 0.14, 0.05, 12).rotateX(Math.PI / 2).translate(x, wr, zo + s * 0.095)));
+        for (let j = 0; j < 5; j++) k.rim.push(NIg(new THREE.BoxGeometry(0.045, wr * 0.52, 0.02).translate(0, wr * 0.34, 0).rotateZ(j / 5 * Math.PI * 2).translate(x, wr, zo + s * 0.092)));
+        if (s > 0) k.trim.push(box(2 * R * 0.92, R * 0.9, W - 0.34, x, wr + R * 0.45, 0)); }); });
+    k.trim.push(box(0.03, 0.12, W * 0.4, L + 0.004, clr + 0.33, 0), box(0.03, 0.06, W * 0.55, L + 0.004, clr + 0.08, 0));        // grille, lower intake
+    k.plate.push(box(0.025, 0.11, 0.52, L + 0.01, clr + 0.2, 0), box(0.025, 0.11, 0.52, -L - 0.01, clr + 0.3, 0));
+    return Object.fromEntries(Object.entries(k).filter(([, a]) => a.length).map(([m, a]) => [m, mergeGeometries(a)])); };
   const carM = { paint: new THREE.MeshPhysicalMaterial({ color: '#ffffff', metalness: 0.2, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.1, envMapIntensity: 0.45 }),
     glass: new THREE.MeshPhysicalMaterial({ color: '#0b1116', metalness: 0.2, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 0.6 }),
     tyre: M('#161616', { roughness: 0.92 }), rim: M('#c9ccd0', { metalness: 0.9, roughness: 0.28 }), trim: M('#1e2124', { roughness: 0.6, metalness: 0.2 }),
