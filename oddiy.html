@@ -166,6 +166,7 @@ button:focus-visible{outline:3px solid #ffd60a;outline-offset:2px}
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="cars.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
@@ -366,7 +367,7 @@ const mainSegs = [main1, main2].flatMap(l => { const s = l.filter((_, i) => i % 
 // ---------- guest car park along the entrance street (as in real.html): 42 × 16 m, 22 places, 3 for disabled drivers ----------
 const LOT = (() => { const L = Math.hypot(C.x - A.x, C.z - A.z), u = v2((C.x - A.x) / L, (C.z - A.z) / L), n = v2(u.z, -u.x), O = lerp2(A, C, 0.505);
   return { u, at: (a, b) => v2(O.x + u.x * a + n.x * b, O.z + u.z * a + n.z * b), HL: 21, V0: 1, V1: 17 }; })();
-const lotLamps = []; let CAR_PARTS, CAR_PAINT, CAR_WHEEL;
+const lotLamps = []; const PARK_CARS = window.ParkCars(THREE, { M }); // cars.js
 { const { at, HL, V0, V1, u } = LOT, g = new THREE.Group(), O = at(0, 0); g.position.set(O.x, 0, O.z); g.rotation.y = -Math.atan2(u.z, u.x); scene.add(g);
   const G = (geo, mat, x, y, v, shadow = false) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, -v); m.castShadow = shadow; m.receiveShadow = true; g.add(m); return m; };
   const curbC = M('#a9a6a0'), paintW = new THREE.MeshBasicMaterial({ color: '#e9e9e2' }), blue = new THREE.MeshBasicMaterial({ color: '#1f5fb8' }), top = 0.12;
@@ -383,21 +384,12 @@ const lotLamps = []; let CAR_PARTS, CAR_PAINT, CAR_WHEEL;
   stalls.forEach(s => { flatP(0.12, 5, paintW, s.x - s.w / 2, (s.r[0] + s.r[1]) / 2, 0.006); flatP(0.12, 5, paintW, s.x + s.w / 2, (s.r[0] + s.r[1]) / 2, 0.006);
     if (s.mgn) flatP(s.w - 0.3, 4.6, blue, s.x, (s.r[0] + s.r[1]) / 2, 0.004); });
   flatP(2 * HL - 14, 0.12, paintW, 0, (V0 + V1) / 2, 0.006);
-  const prof = pts => new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
-  const ext = (sh, w) => new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2);
-  const parts = [[ext(prof([[-2.2, 0.28], [2.2, 0.28], [2.27, 0.55], [2.12, 0.82], [1.2, 0.93], [-1.9, 0.96], [-2.22, 0.86], [-2.27, 0.5]]), 1.76), 'paint'],
-    [new THREE.BoxGeometry(1.5, 0.07, 1.64).translate(-0.4, 1.42, 0), 'paint'], [ext(prof([[1.22, 0.9], [0.45, 1.39], [-1.2, 1.4], [-1.86, 0.94]]), 1.6), '#1b232b']];
-  let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const cars = stalls.filter(st => r() < (st.mgn ? 0.4 : 0.72)), carCols = ['#e9e9ea', '#1d1f24', '#8b9096', '#b3262b', '#2d4f8e', '#c9ccd0', '#3a3d42', '#6b7d5a', '#f0f0f0', '#5a2230'];
-  const mtxs = cars.map(st => { const face = r() < 0.5 ? 1 : -1, v = (st.r[0] + st.r[1]) / 2 + (r() - 0.5) * 0.3;
-    return new THREE.Matrix4().compose(new THREE.Vector3(st.x + (r() - 0.5) * 0.2, top, -v), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), face * Math.PI / 2), new THREE.Vector3(1, 1, 1)); });
-  const cols = cars.map(() => new THREE.Color(carCols[Math.floor(r() * carCols.length)]));
-  const paintM = M('#ffffff', { metalness: 0.4, roughness: 0.35 });
-  parts.forEach(([geo, c]) => { const im = new THREE.InstancedMesh(geo, c === 'paint' ? paintM : M(c, { roughness: 0.2 }), cars.length);
-    mtxs.forEach((m, i) => { im.setMatrixAt(i, m); if (c === 'paint') im.setColorAt(i, cols[i]); }); im.castShadow = im.receiveShadow = true; g.add(im); });
-  const wheels = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 12).rotateX(Math.PI / 2), M('#1a1a1a'), cars.length * 4);
-  mtxs.forEach((m, i) => [[1.38, 0.8], [1.38, -0.8], [-1.38, 0.8], [-1.38, -0.8]].forEach(([wx, wz], k) => wheels.setMatrixAt(i * 4 + k, m.clone().multiply(new THREE.Matrix4().makeTranslation(wx, 0.32, wz)))));
-  g.add(wheels); CAR_PARTS = parts; CAR_PAINT = paintM; CAR_WHEEL = wheels.geometry; // shared with the street traffic
+  // parked cars: the shared low-poly fleet from cars.js
+  { let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
+    const list = stalls.filter(st => r() < (st.mgn ? 0.4 : 0.72)).map(st => { const t = PARK_CARS.PARK_MIX[Math.floor(r() * PARK_CARS.PARK_MIX.length)], face = r() < 0.5 ? 1 : -1, v = (st.r[0] + st.r[1]) / 2 + (r() - 0.5) * 0.3;
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), face * Math.PI / 2 + (r() - 0.5) * 0.05);
+      return { t, c: PARK_CARS.paintFor(t, r), spin: r() * 6, m: new THREE.Matrix4().compose(new THREE.Vector3(st.x + (r() - 0.5) * 0.15, top, -v + face * (PARK_CARS.kit(t).L - 2.35) * 0.5), q, one) }; });
+    PARK_CARS.fleet(list, g).sync(); }
   const pM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture((() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d');
     x.fillStyle = '#ffffff'; x.fillRect(0, 0, 128, 128); x.fillStyle = '#1f5fb8'; x.fillRect(6, 6, 116, 116); x.fillStyle = '#ffffff'; x.font = '800 92px system-ui, sans-serif';
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('P', 64, 70); return cv; })()) });
@@ -408,24 +400,11 @@ const lotLamps = []; let CAR_PARTS, CAR_PAINT, CAR_WHEEL;
   [-1, 1].forEach(e => featAvoid.push([at(e * (HL - 3), V0 - 1), 3.5]));
 }
 // ---------- street traffic: cars drive both ways on the two streets (right-hand traffic) ----------
-const updTraffic = (() => { const cars = [], col = new THREE.Color();
-  const cols = ['#c9cacb', '#8e9297', '#5d6268', '#3a3e44', '#1c1e21', '#0f1a33', '#3e0b10', '#7d735f', '#26331f', '#5e0a0a', '#24344a', '#d8d6d0'];
-  let s = 5; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  STREETS.forEach(([p1, p2, w]) => { const L = Math.hypot(p2.x - p1.x, p2.z - p1.z), ux = (p2.x - p1.x) / L, uz = (p2.z - p1.z) / L;
-    (w >= 12 ? [[1, 1.7], [1, 4.8], [-1, 1.7], [-1, 4.8]] : [[1, 2.2], [-1, 2.2]]).forEach(([dir, off]) => { const n = Math.round(L / 75), v = (off > 3 ? 12 : 9) + r() * 3;
-      for (let i = 0; i < n; i++) cars.push({ p1, ux, uz, L, dir, off, v, d: (i + r() * 0.6) / n * L, c: cols[Math.floor(r() * cols.length)], m: new THREE.Matrix4() }); }); });
-  const meshes = CAR_PARTS.map(([geo, c]) => { const im = new THREE.InstancedMesh(geo, c === 'paint' ? CAR_PAINT : M(c, { roughness: 0.2 }), cars.length);
-    if (c === 'paint') cars.forEach((car, i) => im.setColorAt(i, col.set(car.c))); return im; });
-  const wheels = new THREE.InstancedMesh(CAR_WHEEL, M('#1a1a1a'), cars.length * 4), wm = new THREE.Matrix4();
-  [...meshes, wheels].forEach(im => { im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(im); });
-  const q = new THREE.Quaternion(), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
-  const W4 = [[1.38, 0.8], [1.38, -0.8], [-1.38, 0.8], [-1.38, -0.8]].map(([x, z]) => new THREE.Matrix4().makeTranslation(x, 0.32, z));
-  const step = dt => { cars.forEach((c, i) => { c.d = (c.d + c.dir * c.v * dt + c.L) % c.L; const fx = c.dir * c.ux, fz = c.dir * c.uz;
-      c.m.compose(pos.set(c.p1.x + c.ux * c.d - fz * c.off, 0.05, c.p1.z + c.uz * c.d + fx * c.off), q.setFromAxisAngle(Y, Math.atan2(-fz, fx)), one);
-      meshes.forEach(im => im.setMatrixAt(i, c.m)); W4.forEach((t, k) => wheels.setMatrixAt(i * 4 + k, wm.copy(c.m).multiply(t))); });
-    [...meshes, wheels].forEach(im => im.instanceMatrix.needsUpdate = true); };
-  step(0); return dt => { if (dt) step(dt); };
-})();
+// zebra at the main entrance + street traffic (cars.js): cars keep their distance, obey the zebra light and the lights where the streets cross
+const ZEBRA = (() => { const [p1, p2, w] = STREETS[1], L = Math.hypot(p2.x - p1.x, p2.z - p1.z), ux = (p2.x - p1.x) / L, uz = (p2.z - p1.z) / L, nx = -uz, nz = ux, d = (E.x - p1.x) * ux + (E.z - p1.z) * uz;
+  const zm = new THREE.MeshBasicMaterial({ color: '#e8e4d4' }); for (let o = -w / 2 + 0.8; o < w / 2 - 0.5; o += 1.0) strip(v2(p1.x + ux * (d - 2) + nx * o, p1.z + uz * (d - 2) + nz * o), v2(p1.x + ux * (d + 2) + nx * o, p1.z + uz * (d + 2) + nz * o), 0.5, 0.048, zm);
+  return { si: 1, d }; })();
+const updTraffic = PARK_CARS.traffic({ streets: STREETS, zebra: ZEBRA, parent: scene });
 const lotWalk = (() => { const p = LOT.at(0, LOT.V1 + 0.2); let best = loops[1].l[0]; loops[1].l.forEach(q => { if (Math.hypot(q.x - p.x, q.z - p.z) < Math.hypot(best.x - p.x, best.z - p.z)) best = q; }); return [p, v2(best.x, best.z), 2.5]; })();
 const paths = [...mainSegs, ...loopSegs, [N, S, 4], [S, AM, 3.5], [v2(-112, -27), v2(-116, -20), 3], lotWalk];
 const pathMat = (w) => w >= 6 ? mats.stone : mats.path;
@@ -978,7 +957,7 @@ function toggleWalk(on) {
 }
 $('bWalk').onclick = () => { stopTour(); toggleWalk(!walk); };
 function setNight(on) {
-  night = on; $('bNight').classList.toggle('on', on); $('bNight').textContent = on ? 'День' : 'Ночь';
+  night = on; PARK_CARS.setNight(on); $('bNight').classList.toggle('on', on); $('bNight').textContent = on ? 'День' : 'Ночь';
   scene.background.copy(on ? NIGHT_SKY : DAY_SKY); scene.fog.color.copy(scene.background);
   skyU.bot.value.copy(scene.background); skyU.top.value.set(on ? '#03070f' : '#5b9bd5'); stars.visible = on;
   sun.intensity = on ? 0.12 : 1.15; hemi.intensity = on ? 0.22 : 0.6; sun.color.set(on ? '#9fb8ff' : SUN_DAY);
@@ -1069,7 +1048,7 @@ setZone(-1); $('zone').textContent = 'Выберите точку маршрут
   const hc = /cam=([-\d.,]+)/.exec(location.hash); // #cam=x,y,z,tx,ty,tz — exact camera, handy for screenshots
   if (hc) { const c = hc[1].split(',').map(Number); if (c.length === 6) { camera.position.set(c[0], c[1], c[2]); controls.target.set(c[3], c[4], c[5]); } }
   if (/night/.test(location.hash)) setNight(true);
-  if (/debug/.test(location.hash)) window.__park = { renderer, scene, camera, controls }; }
+  if (/debug/.test(location.hash)) window.__park = { updTraffic, renderer, scene, camera, controls }; }
 $('load').remove(); frame();
 }
 </script>
