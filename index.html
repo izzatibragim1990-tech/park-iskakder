@@ -291,7 +291,20 @@ const tiles = (base, joint, nx, ny, amp) => canvasTex(512, (x, s) => { noiseFill
     x.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},${Math.random() * 0.07})`; x.fillRect(i * w + o, j * h, w, h);
     x.strokeStyle = joint; x.lineWidth = 2.2; x.strokeRect(i * w + o + 1, j * h + 1, w - 2, h - 2); x.strokeRect(i * w + o - s + 1, j * h + 1, w - 2, h - 2); } });
 const texPaving = tiles('#b9b4aa', 'rgba(70,64,56,.55)', 8, 16, 0.12);       // плитка/брусчатка 0,5×0,25 м
-const texGravel = canvasTex(512, (x, s) => noiseFill(x, s, '#c4b69c', 0.5, 60000, 2.2)); // «каменный ковёр»
+// walks: vibropressed concrete pavers 0,2 × 0,1 m in running bond (1024 px = 4 m), several tones, sand joints, bevelled edges, wear
+const paveBricks = (() => { const S = 1024, bw = S / 20, bh = S / 40, tones = [[178, 170, 158], [162, 154, 143], [190, 180, 162], [148, 142, 135], [172, 156, 136], [168, 164, 158]], out = [];
+  for (let j = 0; j < 40; j++) for (let i = 0; i < 20; i++) { const t = tones[Math.random() * tones.length | 0], k = 0.9 + Math.random() * 0.18;
+    out.push({ X: i * bw + (j % 2) * bw / 2, Y: j * bh, w: bw, h: bh, c: t.map(v => Math.min(255, v * k | 0)), b: 175 + Math.random() * 50 | 0 }); }
+  return out; })();
+const paveDraw = (bump) => (x, s) => { x.fillStyle = bump ? '#262626' : '#6e665b'; x.fillRect(0, 0, s, s); const g = 1.6;
+  paveBricks.forEach(r => [0, -s].forEach(dx => { const X = r.X + dx + g, Y = r.Y + g, W = r.w - 2 * g, H = r.h - 2 * g; if (X > s || X + W < 0) return;
+    if (bump) { x.fillStyle = `rgb(${r.b},${r.b},${r.b})`; x.fillRect(X, Y, W, H); x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(X, Y, W, 1.5); x.fillRect(X, Y + H - 1.5, W, 1.5); x.fillRect(X, Y, 1.5, H); x.fillRect(X + W - 1.5, Y, 1.5, H); return; }
+    x.fillStyle = `rgb(${r.c[0]},${r.c[1]},${r.c[2]})`; x.fillRect(X, Y, W, H);
+    x.fillStyle = 'rgba(255,255,255,.13)'; x.fillRect(X, Y, W, 2); x.fillRect(X, Y, 2, H); x.fillStyle = 'rgba(0,0,0,.2)'; x.fillRect(X, Y + H - 2, W, 2); x.fillRect(X + W - 2, Y, 2, H); }));
+  for (let i = 0; i < (bump ? 30000 : 70000); i++) { const v = (Math.random() - 0.5) * (bump ? 0.5 : 0.22); x.fillStyle = v > 0 ? `rgba(255,255,255,${v})` : `rgba(0,0,0,${-v})`; x.fillRect(Math.random() * s, Math.random() * s, 1.3, 1.3); }
+  if (!bump) for (let i = 0; i < 26; i++) { const cx = Math.random() * s, cy = Math.random() * s, r = 20 + Math.random() * 90, gr = x.createRadialGradient(cx, cy, 0, cx, cy, r); // wear and damp patches
+    gr.addColorStop(0, `rgba(${Math.random() < 0.5 ? '60,55,45' : '235,230,220'},${0.05 + Math.random() * 0.07})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(cx - r, cy - r, 2 * r, 2 * r); } };
+const texGravel = canvasTex(1024, paveDraw(false)), texPaveBump = canvasTex(1024, paveDraw(true), false);
 const texConcrete = canvasTex(512, (x, s) => { noiseFill(x, s, '#d9d5cb', 0.1, 30000, 1.4); x.strokeStyle = 'rgba(90,85,78,.35)'; x.lineWidth = 2; [0, s / 2].forEach(v => { x.beginPath(); x.moveTo(v, 0); x.lineTo(v, s); x.stroke(); }); });
 const texDeck = canvasTex(512, (x, s) => { const n = 28; for (let i = 0; i < n; i++) { const l = 120 + Math.random() * 35 | 0; x.fillStyle = `rgb(${l},${l * 0.68 | 0},${l * 0.42 | 0})`; x.fillRect(0, i * s / n, s, s / n);
   for (let k = 0; k < 40; k++) { x.fillStyle = `rgba(40,25,10,${Math.random() * 0.15})`; x.fillRect(Math.random() * s, i * s / n + Math.random() * s / n, 20 + Math.random() * 60, 1); }
@@ -303,7 +316,7 @@ texGrass.repeat.set(0.2, 0.2); // park lawn shapes have UVs in metres → a 5 m 
 const texWaterN = loadTex(TEX + 'waternormals.jpg', false, 1);
 const mats = {
   city: M('#8e9a72', { map: texCityGrass, roughness: 1 }), grass: M('#a9cf6e', { map: texGrass, roughness: 0.95 }), grass2: M('#b9d98a', { map: texGrass, roughness: 0.95 }), road: M('#ffffff', { map: texAsphalt, roughness: 0.62, metalness: 0.05 }),
-  path: M('#ffffff', { map: texGravel, roughness: 0.95 }), stone: M('#ffffff', { map: texPaving, roughness: 0.8 }),
+  path: M('#ffffff', { map: texGravel, bumpMap: texPaveBump, bumpScale: 2.5, roughness: 0.88 }), stone: M('#ffffff', { map: texPaving, roughness: 0.8 }),
   deck: M('#ffffff', { map: texDeck, roughness: 0.8 }), water: M('#2c5f70', { roughness: 0.04, metalness: 0.1, normalMap: texWaterN, normalScale: new THREE.Vector2(0.35, 0.35) }),
   wall: M('#e9e4d8'), roof: M('#8a5a3b'), glass: M('#9fd0ee', { roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.55 }),
   steel: M('#5a6f86', { metalness: 0.6, roughness: 0.35 }), dark: M('#2d3640'), factory: M('#9aa4b1'), factoryRoof: M('#6f7d8f'),
@@ -467,9 +480,10 @@ Object.assign(glowLine, { polygonOffset: true, polygonOffsetFactor: -4, polygonO
 function band(line, o, w, y0, y1, mat, cast = false, across = false) {
   const pos = [], uv = [], idx = [], n = line.length;
   const edge = (p, s) => { const d = o(p) + s * w(p) / 2; return [p.x + p.nx * d, p.z + p.nz * d]; };
-  const put = (x, y, z, a) => { pos.push(x, y, z); if (across) uv.push(a, 0.5); else uv.push(x / 4, z / 4); };
+  // across === 'path': u runs along the line (p.s, metres), v across it — pavers follow the walk round its bends
+  const put = (x, y, z, a, p, d) => { pos.push(x, y, z); if (across === 'path') uv.push((p ? p.s : 0) / 4, (d || 0) / 4); else if (across) uv.push(a, 0.5); else uv.push(x / 4, z / 4); };
   const strip2 = base => { for (let i = 0; i < n - 1; i++) { const a = base + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } };
-  line.forEach(p => { const [lx, lz] = edge(p, 1), [rx, rz] = edge(p, -1); put(lx, y1, lz, 0); put(rx, y1, rz, 1); }); strip2(0);
+  line.forEach(p => { const [lx, lz] = edge(p, 1), [rx, rz] = edge(p, -1); put(lx, y1, lz, 0, p, o(p) + w(p) / 2); put(rx, y1, rz, 1, p, o(p) - w(p) / 2); }); strip2(0);
   if (y1 - y0 > 0.03) [1, -1].forEach(s => { const base = pos.length / 3; line.forEach(p => { const [x, z] = edge(p, s); put(x, y1, z); put(x, y0, z); }); strip2(base); });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx); g.computeVertexNormals();
@@ -574,15 +588,53 @@ const lotLamps = []; const PARK_CARS = window.ParkCars(THREE, { M }); // cars.js
 const updTraffic = PARK_CARS.traffic({ streets: STREETS, bridge: BRIDGE, zebra: ZEBRA, parent: scene });
 const lotWalk = (() => { const p = LOT.at(0, LOT.V1 + 0.2); let best = loops[1].l[0]; loops[1].l.forEach(q => { if (Math.hypot(q.x - p.x, q.z - p.z) < Math.hypot(best.x - p.x, best.z - p.z)) best = q; }); return [p, v2(best.x, best.z), 2.5]; })();
 const paths = [...mainSegs, ...loopSegs, [N, S, 4], [S, AM, 3.5], [v2(-112, -27), v2(-116, -20), 3], lotWalk];
-const pathMat = (w) => w >= 6 ? mats.stone : mats.path;
-paths.forEach(([a, b, w, cv]) => { if (!cv) strip(a, b, w, 0.09, pathMat(w)); });
-mats.path.color.set('#d6ccb8'); // gravel a little darker: under the bright sun it read almost white
-const loopMat = mats.path.clone(); loopMat.side = THREE.DoubleSide;
-loops.forEach(({ w, l }) => band(l, () => 0, () => w, 0, 0.09, loopMat));
-// granite edging along the gravel walks
-const edgeM = M('#ffffff', { map: canvasTex(256, (x, s) => noiseFill(x, s, '#a8a49c', 0.3, 9000, 1.4)), roughness: 0.75, side: THREE.DoubleSide });
-loops.forEach(({ w, l }) => [1, -1].forEach(s => band(l, () => s * (w / 2 + 0.06), () => 0.12, 0, 0.13, edgeM)));
-paths.forEach(([a, b, w, cv]) => { if (cv) return; [1, -1].forEach(s => { const [p, q] = off(a, b, s * (w / 2 + 0.06)); strip(p, q, 0.12, 0, edgeM, 0.13); }); });
+// ---------- walks: pavers laid along each walk, granite curbs that stop where walks meet, round paved nodes at the junctions ----------
+const segLine = (a, b) => { const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(L / 1.5)), tx = (b.x - a.x) / L, tz = (b.z - a.z) / L;
+  return Array.from({ length: n + 1 }, (_, i) => Object.assign(lerp2(a, b, i / n), { tx, tz, nx: -tz, nz: tx, u: i / n })); };
+const walks = [...loops, { w: 4, l: segLine(N, S) }, { w: 3.5, l: segLine(S, AM) }, { w: 3, l: segLine(v2(-112, -27), v2(-116, -20)) }, { w: 2.5, l: segLine(lotWalk[0], lotWalk[1]) }];
+walks.forEach(({ l }) => { let s = 0; l.forEach((p, i) => { if (i) s += Math.hypot(p.x - l[i - 1].x, p.z - l[i - 1].z); p.s = s; }); });
+const near = (p, l) => { let best = { d: 1e9 }; for (let i = 0; i < l.length - 1; i++) { const a = l[i], b = l[i + 1], dx = b.x - a.x, dz = b.z - a.z,
+    t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1))), x = a.x + t * dx, z = a.z + t * dz, d = Math.hypot(x - p.x, z - p.z);
+    if (d < best.d) best = { d, x, z }; } return best; };
+const inAlley = (p, m = 0) => Math.hypot(p.x - S.x, p.z - S.z) < 15 + m || near(p, main1).d < 4.4 + m || near(p, main2).d < 4.4 + m;
+// junction nodes: a walk ending on another one, and walks crossing each other (the plaza and the alley have their own paving)
+const pathNodes = [];
+const addNode = (p, r) => { if (inAlley(p, 2)) return; const q = pathNodes.find(n => Math.hypot(n.x - p.x, n.z - p.z) < 5);
+  if (q) { q.r = Math.max(q.r, r); return; } pathNodes.push(Object.assign(v2(p.x, p.z), { r })); };
+walks.forEach((a, ai) => [a.l[0], a.l[a.l.length - 1]].forEach(e => walks.forEach((b, bi) => { if (ai === bi) return; const q = near(e, b.l);
+  if (q.d < b.w / 2 + 1.5) addNode(v2(q.x, q.z), Math.max(a.w, b.w) / 2 + 1.4); })));
+walks.forEach((a, ai) => walks.forEach((b, bi) => { if (bi <= ai) return;
+  for (let i = 1; i < a.l.length - 2; i++) for (let j = 1; j < b.l.length - 2; j++) { const p = a.l[i], p2 = a.l[i + 1], q = b.l[j], q2 = b.l[j + 1];
+    const d = (p2.x - p.x) * (q2.z - q.z) - (p2.z - p.z) * (q2.x - q.x); if (!d) continue;
+    const t = ((q.x - p.x) * (q2.z - q.z) - (q.z - p.z) * (q2.x - q.x)) / d, u = ((q.x - p.x) * (p2.z - p.z) - (q.z - p.z) * (p2.x - p.x)) / d;
+    if (t >= 0 && t <= 1 && u >= 0 && u <= 1) addNode(lerp2(p, p2, t), Math.max(a.w, b.w) / 2 + 1.4); } }));
+// cut a sampled line into the runs where out(p) is false; the cut ends are found by bisection, so pieces end exactly on the boundary
+const lerpP = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, nx: a.nx + (b.nx - a.nx) * t, nz: a.nz + (b.nz - a.nz) * t, s: (a.s || 0) + ((b.s || 0) - (a.s || 0)) * t, u: (a.u || 0) + ((b.u || 0) - (a.u || 0)) * t });
+const clipRuns = (l, out) => { const res = []; let cur = [];
+  for (let i = 0; i < l.length; i++) { const p = l[i], o = out(p);
+    if (i) { const q = l[i - 1], oq = out(q);
+      if (o !== oq) { let lo = 0, hi = 1; for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2; if (out(lerpP(q, p, m)) === oq) lo = m; else hi = m; }
+        const c = lerpP(q, p, (lo + hi) / 2); if (!oq) { cur.push(c); if (cur.length > 1) res.push(cur); cur = []; } else cur = [c]; } }
+    if (!o) cur.push(p); }
+  if (cur.length > 1) res.push(cur); return res; };
+const walkMat = mats.path.clone(); walkMat.side = THREE.DoubleSide; // UVs along the walk (band 'path' mode), not from world x/z
+const nodeMat = mats.path.clone(); WORLD_UV.add(nodeMat); // the node disc lies 2 cm above the walk ends it covers
+const edgeM = M('#ffffff', { map: canvasTex(256, (x, s) => noiseFill(x, s, '#85827d', 0.35, 9000, 1.4)), roughness: 0.75, side: THREE.DoubleSide });
+walks.forEach(({ w, l }, wi) => {
+  // the paving stops where the corner of its end touches the node circle; the node disc (laid on top) covers the end
+  clipRuns(l, p => pathNodes.some(n => Math.hypot(p.x - n.x, p.z - n.z) < Math.sqrt(Math.max(0, n.r * n.r - w * w / 4)))).forEach(r => band(r, () => 0, () => w, 0, 0.09, walkMat, false, 'path'));
+  [1, -1].forEach(sd => { const o = sd * (w / 2 + 0.06), at = p => v2(p.x + p.nx * o, p.z + p.nz * o);
+    clipRuns(l, p => { const q = at(p); return inAlley(q) || pathNodes.some(n => Math.hypot(q.x - n.x, q.z - n.z) < n.r) || walks.some((b, bi) => bi !== wi && near(q, b.l).d < b.w / 2); })
+      .forEach(r => band(r, () => o, () => 0.12, 0, 0.13, edgeM)); });
+});
+pathNodes.forEach(n => {
+  const c = new THREE.Mesh(new THREE.CircleGeometry(n.r, 56), nodeMat); c.rotation.x = -Math.PI / 2; c.position.set(n.x, 0.11, n.z); c.receiveShadow = true; scene.add(c);
+  // curb round the node, open where the walks come in
+  const rn = Math.ceil(n.r * 2 * Math.PI / 0.3), ring = Array.from({ length: rn + 1 }, (_, k) => { const a = k / rn * Math.PI * 2; return { x: n.x, z: n.z, nx: Math.cos(a), nz: Math.sin(a), s: 0, u: 0 }; });
+  const ro = n.r + 0.06;
+  clipRuns(ring, p => { const q = v2(n.x + p.nx * ro, n.z + p.nz * ro); return walks.some(b => near(q, b.l).d < b.w / 2 + 0.12); }).forEach(r => band(r, () => ro, () => 0.12, 0, 0.13, edgeM));
+  featAvoid.push([v2(n.x, n.z), n.r + 1.2]);
+});
 [E, R, N].forEach(p => { const c = new THREE.Mesh(new THREE.CircleGeometry(3.4, 24), mats.path); c.rotation.x = -Math.PI / 2; c.position.set(p.x, 0.085, p.z); scene.add(c); });
 // embankment deck
 const deck = flat([rv(25, -1), rv(bcL - 25, -1), rv(bcL - 25, -9), rv(25, -9)], 0.35, mats.deck);
